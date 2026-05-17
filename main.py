@@ -175,6 +175,12 @@ class Turret:
             self.charging = True
             self.charge_start = pygame.time.get_ticks()
             
+    def get_charge_percent(self):
+        if not self.charging:
+            return 0
+        charge_time = pygame.time.get_ticks() - self.charge_start
+        return min(1.0, charge_time / self.max_charge)
+            
     def release_charge(self, coins):
         self.charging = False
         now = pygame.time.get_ticks()
@@ -882,7 +888,6 @@ class Game:
         save_game_data(data)
         
     def start_new_game(self):
-        self.__init__()
         self.state = 'playing'
         self.coins = 500
         self.score = 0
@@ -894,6 +899,11 @@ class Game:
         self.powerups = []
         self.floating_texts = []
         self.active_powerups = {}
+        self.paused = False
+        self.global_freeze = False
+        self.global_freeze_end = 0
+        self.wave_announce_timer = 0
+        self.last_powerup_spawn = 0
         self.announce_wave()
         
     def continue_game(self):
@@ -1037,7 +1047,9 @@ class Game:
                 if dist < bullet.net_range * 1.5 + fish.size:
                     bullet.hit_fish.append(fish)
                     
-                    if fish.type == 'lightning_fish' and fish.take_damage(bullet.power):
+                    caught = fish.take_damage(bullet.power)
+                    
+                    if fish.type == 'lightning_fish' and caught:
                         self.global_freeze = True
                         self.global_freeze_end = pygame.time.get_ticks() + 2000
                         multiplier = 2 if 'double_coins' in self.active_powerups else 1
@@ -1046,7 +1058,7 @@ class Game:
                         self.fish_caught += 1
                         self.floating_texts.append(FloatingText(fish.x, fish.y, "⚡ LIGHTNING!", YELLOW, 'large'))
                         
-                    elif fish.type == 'bomb_fish' and fish.take_damage(bullet.power):
+                    elif fish.type == 'bomb_fish' and caught:
                         explosion_radius = 150
                         for f in self.fishes[:]:
                             if not f.caught and f != fish:
@@ -1064,7 +1076,7 @@ class Game:
                         self.fish_caught += 1
                         self.floating_texts.append(FloatingText(fish.x, fish.y, "💥 EXPLOSION!", ORANGE, 'large'))
                         
-                    elif fish.type == 'treasure_fish' and fish.take_damage(bullet.power):
+                    elif fish.type == 'treasure_fish' and caught:
                         types = list(POWERUP_TYPES.keys())
                         for _ in range(2):
                             self.active_powerups[random.choice(types)] = pygame.time.get_ticks() + 10000
@@ -1074,7 +1086,7 @@ class Game:
                         self.fish_caught += 1
                         self.floating_texts.append(FloatingText(fish.x, fish.y, "🎁 TREASURE!", GOLD, 'large'))
                         
-                    elif fish.take_damage(bullet.power):
+                    elif caught:
                         multiplier = 2 if 'double_coins' in self.active_powerups else 1
                         coins_earned += fish.coins * multiplier
                         score_earned += fish.score
@@ -1457,7 +1469,9 @@ class Game:
             elif event.type == pygame.KEYUP:
                 if event.key == pygame.K_SPACE and not self.paused:
                     if self.turret.charging:
-                        success, no_money = self.shoot(is_charged=True)
+                        charge_time = self.turret.get_charge_percent()
+                        is_charged = charge_time > 0.2
+                        success, no_money = self.shoot(is_charged=is_charged)
                         if no_money:
                             self.floating_texts.append(FloatingText(
                                 self.turret.x, self.turret.y - 80, 
