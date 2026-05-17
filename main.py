@@ -378,6 +378,9 @@ class Bullet:
                 self.bounces -= 1
             else:
                 self.active = False
+        
+        if self.x < -50 or self.x > SCREEN_WIDTH + 50 or self.y < -50:
+            self.active = False
             
     def draw(self, surface):
         color = BULLET_TYPES[self.bullet_type]['color']
@@ -1031,7 +1034,7 @@ class Game:
                     continue
                     
                 dist = math.hypot(bullet.x - fish.x, bullet.y - fish.y)
-                if dist < bullet.net_range + fish.size:
+                if dist < bullet.net_range * 1.5 + fish.size:
                     bullet.hit_fish.append(fish)
                     
                     if fish.type == 'lightning_fish' and fish.take_damage(bullet.power):
@@ -1270,7 +1273,7 @@ class Game:
             button.draw(surface)
             
         controls_text = font_small.render(
-            "Controls: Mouse to aim | Click/Space to shoot | Hold to charge | ,/. to switch bullets | U to upgrade | P to pause",
+            "Controls: Mouse to aim | Click/Space to shoot | Hold to charge | ,/. to switch bullets | U to upgrade | S to save | P to pause",
             True, LIGHT_BLUE)
         controls_rect = controls_text.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 50))
         surface.blit(controls_text, controls_rect)
@@ -1348,8 +1351,8 @@ class Game:
             max_text = font_medium.render("MAX LEVEL!", True, GOLD)
             surface.blit(max_text, (700, SCREEN_HEIGHT - 95))
             
-        controls_text = font_small.render("< >: Switch Bullet | P: Pause | ESC: Quit", True, LIGHT_BLUE)
-        surface.blit(controls_text, (SCREEN_WIDTH - 400, SCREEN_HEIGHT - 60))
+        controls_text = font_small.render("< >: Switch Bullet | S: Save | P: Pause | ESC: Quit", True, LIGHT_BLUE)
+        surface.blit(controls_text, (SCREEN_WIDTH - 420, SCREEN_HEIGHT - 60))
         
         shoot_text = font_small.render("SPACE / Click: Shoot | Hold to Charge", True, WHITE)
         surface.blit(shoot_text, (SCREEN_WIDTH - 400, SCREEN_HEIGHT - 90))
@@ -1401,7 +1404,9 @@ class Game:
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 1 and not self.paused:
                     if self.turret.charging:
-                        success, no_money = self.shoot(is_charged=True)
+                        charge_time = self.turret.get_charge_percent()
+                        is_charged = charge_time > 0.2
+                        success, no_money = self.shoot(is_charged=is_charged)
                         if no_money:
                             self.floating_texts.append(FloatingText(
                                 self.turret.x, self.turret.y - 80, 
@@ -1421,6 +1426,12 @@ class Game:
                     msg = self.turret.switch_bullet(1)
                     self.floating_texts.append(FloatingText(
                         self.turret.x, self.turret.y - 80, msg, WHITE))
+                        
+                elif event.key == pygame.K_s:
+                    self.save_game()
+                    self.floating_texts.append(FloatingText(
+                        SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2,
+                        "Game Saved!", GOLD))
                         
                 elif event.key == pygame.K_u:
                     success, new_coins, msg = self.turret.upgrade(self.coins)
@@ -1442,6 +1453,15 @@ class Game:
                         self.paused = False
                     else:
                         self.running = False
+                    
+            elif event.type == pygame.KEYUP:
+                if event.key == pygame.K_SPACE and not self.paused:
+                    if self.turret.charging:
+                        success, no_money = self.shoot(is_charged=True)
+                        if no_money:
+                            self.floating_texts.append(FloatingText(
+                                self.turret.x, self.turret.y - 80, 
+                                "Not enough coins!", RED))
 
 def main():
     game = Game()
